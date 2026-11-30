@@ -14,8 +14,9 @@ seeds:
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'service_sub_category')
-              field: code
+              arguments:
+                to: source('reference_data', 'service_sub_category')
+                field: code
 
   - name: telus_service_id_mapping_list
     description: >
@@ -40,8 +41,9 @@ seeds:
           # int_service_spend_line_items remaps 'ECC' to the Gov BC BGE + the
           # Education and Child Care sub_bge, so the alias is intentionally unresolved here.
           - relationships:
-              to: source('reference_data', 'bge')
-              field: code
+              arguments:
+                to: source('reference_data', 'bge')
+                field: code
               config:
                 where: "bge_alias <> 'ECC'"
 

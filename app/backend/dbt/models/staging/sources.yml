@@ -15,8 +15,9 @@ sources:
           - name: code
             tests:
               - relationships:
-                  to: ref('sub_bge_alias_map')
-                  field: sub_bge_alias
+                  arguments:
+                    to: ref('sub_bge_alias_map')
+                    field: sub_bge_alias
       - name: provider
       - name: service_category
       - name: service_sub_category
@@ -61,8 +62,9 @@ sources:
           - name: product
             tests:
               - accepted_values:
-                  values: ['SIPA V1', 'Analog Private Line', 'Centrex', 'Carrier Optical Ethernet',
-                           'Managed Router', 'Copper Services', 'ADSL Services', 'IP Trunking R2',
-                           'MWLAN', 'HGMV']
+                  arguments:
+                    values: ['SIPA V1', 'Analog Private Line', 'Centrex', 'Carrier Optical Ethernet',
+                             'Managed Router', 'Copper Services', 'ADSL Services', 'IP Trunking R2',
+                             'MWLAN', 'HGMV']
       - name: raw_telus_v2_professional_services_pricebook
       - name: raw_telus_v2_connected_worker_professional_services_pricebook

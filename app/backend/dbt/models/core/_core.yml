@@ -19,31 +19,36 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('dim_period')
-              field: period_key
+              arguments:
+                to: ref('dim_period')
+                field: period_key
       - name: provider_id
         tests:
           - not_null   # fails if vendor code isn't in reference_data.provider
           - relationships:
-              to: source('reference_data', 'provider')
-              field: id
+              arguments:
+                to: source('reference_data', 'provider')
+                field: id
       - name: bge_id
         tests:
           - not_null   # fails if organization_name (or its alias) isn't in reference_data.bge
           - relationships:
-              to: source('reference_data', 'bge')
-              field: id
+              arguments:
+                to: source('reference_data', 'bge')
+                field: id
       - name: sub_bge_id
         tests:
           - relationships:
-              to: source('reference_data', 'sub_bge')
-              field: id
+              arguments:
+                to: source('reference_data', 'sub_bge')
+                field: id
       - name: service_category_id
         tests:
           - not_null   # fails if lookup_code isn't in reference_data.service_code
           - relationships:
-              to: source('reference_data', 'service_category')
-              field: id
+              arguments:
+                to: source('reference_data', 'service_category')
+                field: id
       - name: service_sub_category_id
         description: Set for NGTA Time Limited Services only (from the TLS pricebook tab or the LTO list). TSMA TLS spend has none.
         tests:
@@ -51,8 +56,9 @@ models:
               config:
                 where: "source_system = 'ngta' and service_category_id = (select id from reference_data.service_category where code = 'time_limited_services')"
           - relationships:
-              to: source('reference_data', 'service_sub_category')
-              field: id
+              arguments:
+                to: source('reference_data', 'service_sub_category')
+                field: id
 
   - name: dim_period
     description: Conformed period dimension at month grain (BC Gov fiscal calendar).
