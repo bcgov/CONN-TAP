@@ -11,8 +11,9 @@ models:
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'provider')
-              field: id
+              arguments:
+                to: source('reference_data', 'provider')
+                field: id
       - name: period_key
         description: Month grain (first day of month). The period the dashboard filters on.
         tests: [not_null]
@@ -32,14 +33,16 @@ models:
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'provider')
-              field: id
+              arguments:
+                to: source('reference_data', 'provider')
+                field: id
       - name: service_category_id
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'service_category')
-              field: id
+              arguments:
+                to: source('reference_data', 'service_category')
+                field: id
       - name: period_key
         description: Month grain (first day of month). The period the dashboard filters on.
         tests: [not_null]
@@ -59,14 +62,16 @@ models:
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'provider')
-              field: id
+              arguments:
+                to: source('reference_data', 'provider')
+                field: id
       - name: bge_id
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'bge')
-              field: id
+              arguments:
+                to: source('reference_data', 'bge')
+                field: id
       - name: period_key
         description: Month grain (first day of month). The period the dashboard filters on.
         tests: [not_null]
@@ -90,30 +95,35 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: ['tsma', 'ngta']
+              arguments:
+                values: ['tsma', 'ngta']
       - name: provider_id
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'provider')
-              field: id
+              arguments:
+                to: source('reference_data', 'provider')
+                field: id
       - name: bge_id
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'bge')
-              field: id
+              arguments:
+                to: source('reference_data', 'bge')
+                field: id
       - name: sub_bge_id
         tests:
           - relationships:
-              to: source('reference_data', 'sub_bge')
-              field: id
+              arguments:
+                to: source('reference_data', 'sub_bge')
+                field: id
       - name: service_category_id
         tests:
           - not_null
           - relationships:
-              to: source('reference_data', 'service_category')
-              field: id
+              arguments:
+                to: source('reference_data', 'service_category')
+                field: id
       - name: period_key
         description: Month grain (first day of month). The period the dashboard filters on.
         tests: [not_null]
