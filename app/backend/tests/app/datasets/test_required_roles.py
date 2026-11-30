@@ -10,7 +10,7 @@ EXPECTED_ROLES = {
     "total-spend-over-time": (TO_ADMIN, TO_VIEWER, ORG_ADMIN, ORG_USER),
     "spend-by-sector": (TO_ADMIN, TO_VIEWER),
     "isp-spending": (TO_ADMIN, TO_VIEWER),
-    "isp-spend-indicators": (TO_ADMIN, TO_VIEWER),
+    "isp-spend-indicators": (TO_ADMIN, TO_VIEWER, ORG_ADMIN, ORG_USER),
     "service-category-spend-plotly": (TO_ADMIN, TO_VIEWER),
 }
 
