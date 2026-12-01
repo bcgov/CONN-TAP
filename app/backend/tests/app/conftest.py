@@ -162,10 +162,16 @@ def _field_validator(*a, **k):
     return decorate
 
 
+def _field(default=None, **k):
+    return default
+
+
 if not hasattr(_pyd, "BaseModel"):
     _pyd.BaseModel = BaseModel
 if not hasattr(_pyd, "field_validator"):
     _pyd.field_validator = _field_validator
+if not hasattr(_pyd, "Field"):
+    _pyd.Field = _field
 
 
 # ---- pydantic_settings ------------------------------------------------------
