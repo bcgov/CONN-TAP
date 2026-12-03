@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Iterable, Literal, Optional
 
 import pandas as pd
 
@@ -57,6 +57,65 @@ def iter_pricebook_files(folder: Path, recursive: bool) -> list[Path]:
                 for pat in patterns:
                     paths.extend(subdir.glob(pat))
     return sorted(p for p in paths if not p.name.startswith("~$") and not p.name.startswith("."))
+
+
+def archive_previous_runs(
+    cur,
+    *,
+    provider: Provider,
+    book_code: str,
+    table_names: Iterable[str],
+    new_run_id: int,
+) -> list[int]:
+    """Archive the previous version of one pricebook when a new one is loaded.
+
+    Only this book is touched: its current completed run(s) are found by
+    provider and book code, their rows are deleted from the book's own tables,
+    and the runs get archived_at and replaced_by_run_id. Other books stay as
+    they are.
+
+    Call it inside the load's transaction, after the new rows are inserted, so
+    readers see either the old version or the new one. The deleted rows are
+    kept in the audit log (audit.record_version).
+
+    Returns the ids of the archived runs.
+    """
+    # The lock is per book and is released when the transaction ends.
+    cur.execute(
+        "SELECT pg_advisory_xact_lock(hashtext(%s))",
+        (f"pricebook/{provider}/{book_code}",),
+    )
+
+    cur.execute(
+        f"""
+        SELECT pricebook_ingestion_run_id
+        FROM {fq('pricebook_ingestion_run')}
+        WHERE provider = %s
+          AND pricebook_feed = %s
+          AND status = 'completed'
+          AND archived_at IS NULL
+        """,
+        (provider, book_code),
+    )
+    previous_run_ids = [row[0] for row in cur.fetchall()]
+    if not previous_run_ids:
+        return []
+
+    for table_name in table_names:
+        cur.execute(
+            f"DELETE FROM {fq(table_name)} WHERE pricebook_ingestion_run_id = ANY(%s)",
+            (previous_run_ids,),
+        )
+
+    cur.execute(
+        f"""
+        UPDATE {fq('pricebook_ingestion_run')}
+        SET archived_at = now(), replaced_by_run_id = %s
+        WHERE pricebook_ingestion_run_id = ANY(%s)
+        """,
+        (new_run_id, previous_run_ids),
+    )
+    return previous_run_ids
 
 
 def iter_pricebook_pdfs(folder: Path, recursive: bool) -> list[Path]:
