@@ -15,7 +15,7 @@ from typing import Optional
 
 import psycopg
 
-from common import fq
+from common import archive_previous_runs, fq
 from telus.catalogues import SplitByValueSheetSpec, resolve_book
 from telus.excel import parse_workbook
 
@@ -81,6 +81,15 @@ def process_file(
                     batches.append(tuple(row.get(c) for c in columns))
                 cur.executemany(sql, batches)
                 row_counts[table_name] = len(rows)
+
+            # Replace only this book's previous version.
+            archive_previous_runs(
+                cur,
+                provider="telus",
+                book_code=book.book_code,
+                table_names=table_columns.keys(),
+                new_run_id=run_id,
+            )
 
             cur.execute(
                 f"""
