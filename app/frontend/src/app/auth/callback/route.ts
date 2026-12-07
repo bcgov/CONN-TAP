@@ -7,6 +7,7 @@ import {
   hasAuthorizedRole,
   setSessionCookie,
 } from "@/lib/server/auth";
+import { logActivity } from "@/lib/server/activity-log";
 import { exchangeAuthorizationCode } from "@/lib/server/oidc";
 
 export async function GET(request: NextRequest) {
@@ -44,8 +45,9 @@ export async function GET(request: NextRequest) {
     if (!hasAuthorizedRole(extractRoles(tokens.claims() ?? null))) {
       return NextResponse.redirect(appUrl("/unauthorized"));
     }
-    const sessionToken = await createSessionFromTokens(tokens);
+    const { sessionToken, userId } = await createSessionFromTokens(tokens);
     await setSessionCookie(sessionToken);
+    await logActivity("sign_in", { roles: extractRoles(tokens.claims() ?? null) }, userId);
 
     return NextResponse.redirect(appUrl(transaction.returnTo));
   } catch (error) {

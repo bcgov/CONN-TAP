@@ -12,6 +12,7 @@ import { format } from "date-fns";
 import { Download } from "lucide-react";
 import { toJpeg, toPng } from "html-to-image";
 import { jsPDF } from "jspdf";
+import { logActivity } from "@/lib/activity";
 import styles from "./chart-download-button.module.css";
 
 export type ExportFormat = "png" | "jpeg" | "pdf" | "csv" | "xls";
@@ -88,6 +89,8 @@ type ChartDownloadButtonProps = {
   // Row data for the CSV/XLS options. Passing this makes both available even
   // without listing them in `formats`.
   csvData?: CsvData;
+  // Called after each download. Logs it to the activity log by default.
+  onDownload?: (title: string, format: ExportFormat) => void;
 };
 
 export const ChartDownloadButton = ({
@@ -97,6 +100,7 @@ export const ChartDownloadButton = ({
   floating = true,
   formats,
   csvData,
+  onDownload = (chart, format) => logActivity("download", { chart, format }),
 }: ChartDownloadButtonProps) => {
   const [isDownloading, setIsDownloading] = useState(false);
   const resolvedFormats =
@@ -119,6 +123,7 @@ export const ChartDownloadButton = ({
         const extension = format === "csv" ? "csv" : "xlsx";
         triggerDownload(url, buildFilename(title, extension));
         URL.revokeObjectURL(url);
+        onDownload(title, format);
       } finally {
         setIsDownloading(false);
       }
@@ -146,6 +151,7 @@ export const ChartDownloadButton = ({
         const dataUrl = await IMAGE_EXPORTERS[format](node, IMAGE_OPTIONS);
         triggerDownload(dataUrl, buildFilename(title, format));
       }
+      onDownload(title, format);
     } finally {
       setIsDownloading(false);
     }

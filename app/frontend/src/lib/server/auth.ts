@@ -22,10 +22,12 @@ export interface PublicSession {
 
 export interface ServerSession extends PublicSession {
   sessionHash: string;
+  userId: string;
 }
 
 interface SessionRow {
   session_hash: string;
+  user_id: string;
   subject: string;
   username: string | null;
   email: string | null;
@@ -122,7 +124,7 @@ export async function consumeOauthState(state: string): Promise<{
 
 export async function createSessionFromTokens(tokens: {
   claims(): Record<string, unknown> | undefined;
-}): Promise<string> {
+}): Promise<{ sessionToken: string; userId: string }> {
   const now = new Date();
   const { sessionTtlSeconds } = authEnv();
   const sessionExpiresAt = new Date(now.getTime() + sessionTtlSeconds * 1000);
@@ -193,7 +195,7 @@ export async function createSessionFromTokens(tokens: {
     ]
   );
 
-  return sessionToken;
+  return { sessionToken, userId };
 }
 
 export async function setSessionCookie(sessionToken: string): Promise<void> {
@@ -240,6 +242,7 @@ export async function getCurrentSession(): Promise<ServerSession | null> {
   const sessionHash = hashSessionToken(sessionToken);
   const result = await query<SessionRow>(
     `SELECT session_hash,
+            user_id,
             subject,
             username,
             email,
@@ -261,6 +264,7 @@ export async function getCurrentSession(): Promise<ServerSession | null> {
   return {
     authenticated: true,
     sessionHash,
+    userId: row.user_id,
     subject: row.subject,
     username: row.username,
     email: row.email,

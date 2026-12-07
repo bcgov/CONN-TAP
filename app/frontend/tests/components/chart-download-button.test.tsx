@@ -7,6 +7,7 @@ import {
   type CsvData,
   type ExportFormat,
 } from "@/components/chart-download-button";
+import { logActivity } from "@/lib/activity";
 
 const {
   mockToPng,
@@ -27,6 +28,8 @@ vi.mock("html-to-image", () => ({
   toJpeg: mockToJpeg,
 }));
 
+vi.mock("@/lib/activity", () => ({ logActivity: vi.fn() }));
+
 vi.mock("jspdf", () => ({
   jsPDF: vi.fn().mockImplementation(() => ({
     getImageProperties: mockGetImageProperties,
@@ -38,7 +41,11 @@ vi.mock("jspdf", () => ({
 const renderButton = (
   title = "My Chart",
   label?: string,
-  extra?: { formats?: ExportFormat[]; csvData?: CsvData },
+  extra?: {
+    formats?: ExportFormat[];
+    csvData?: CsvData;
+    onDownload?: (title: string, format: ExportFormat) => void;
+  },
 ) => {
   const ref = createRef<HTMLElement | null>();
   render(
@@ -93,6 +100,28 @@ describe("ChartDownloadButton", () => {
     await user.click(screen.getByRole("menuitem", { name: "PNG" }));
 
     await waitFor(() => expect(mockToPng).toHaveBeenCalled());
+  });
+
+  it("logs each download to the activity log by default", async () => {
+    const user = userEvent.setup();
+    renderButton("My Chart");
+
+    await user.click(screen.getByRole("button", { name: "Download chart" }));
+    await user.click(screen.getByRole("menuitem", { name: "PNG" }));
+
+    await waitFor(() => expect(logActivity).toHaveBeenCalledWith("download", { chart: "My Chart", format: "png" }));
+  });
+
+  it("calls onDownload instead when one is passed", async () => {
+    const user = userEvent.setup();
+    const onDownload = vi.fn();
+    renderButton("My Chart", undefined, { onDownload });
+
+    await user.click(screen.getByRole("button", { name: "Download chart" }));
+    await user.click(screen.getByRole("menuitem", { name: "JPEG" }));
+
+    await waitFor(() => expect(onDownload).toHaveBeenCalledWith("My Chart", "jpeg"));
+    expect(logActivity).not.toHaveBeenCalled();
   });
 
   it("calls toJpeg and triggers an anchor download when JPEG is selected", async () => {
