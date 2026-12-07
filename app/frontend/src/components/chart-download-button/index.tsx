@@ -12,6 +12,7 @@ import { format } from "date-fns";
 import { Download } from "lucide-react";
 import { toJpeg, toPng } from "html-to-image";
 import { jsPDF } from "jspdf";
+import { logActivity } from "@/lib/activity";
 import styles from "./chart-download-button.module.css";
 
 export type ExportFormat = "png" | "jpeg" | "pdf" | "csv" | "xls";
@@ -76,6 +77,13 @@ const isTabularFormat = (
 const buildFilename = (title: string, extension: string) =>
   `${title} - ${format(new Date(), "d MMM yyyy, h.mmaaa")}.${extension}`;
 
+// What was downloaded, including the file itself.
+export type ChartDownload = {
+  chart: string;
+  format: ExportFormat;
+  file: Blob;
+};
+
 type ChartDownloadButtonProps = {
   targetRef: React.RefObject<HTMLElement | null>;
   title: string;
@@ -88,7 +96,12 @@ type ChartDownloadButtonProps = {
   // Row data for the CSV/XLS options. Passing this makes both available even
   // without listing them in `formats`.
   csvData?: CsvData;
+  // Called after each download. Logs it to the activity log by default.
+  onDownload?: (download: ChartDownload) => void;
 };
+
+const logDownload = ({ file, ...details }: ChartDownload) =>
+  logActivity("download", { details, file });
 
 export const ChartDownloadButton = ({
   targetRef,
@@ -97,6 +110,7 @@ export const ChartDownloadButton = ({
   floating = true,
   formats,
   csvData,
+  onDownload = logDownload,
 }: ChartDownloadButtonProps) => {
   const [isDownloading, setIsDownloading] = useState(false);
   const resolvedFormats =
@@ -119,6 +133,7 @@ export const ChartDownloadButton = ({
         const extension = format === "csv" ? "csv" : "xlsx";
         triggerDownload(url, buildFilename(title, extension));
         URL.revokeObjectURL(url);
+        onDownload({ chart: title, format, file: blob });
       } finally {
         setIsDownloading(false);
       }
@@ -141,10 +156,12 @@ export const ChartDownloadButton = ({
         });
         pdf.addImage(dataUrl, "PNG", 0, 0, width, height);
         pdf.save(buildFilename(title, "pdf"));
+        onDownload({ chart: title, format, file: pdf.output("blob") });
       } else {
         // format PNG or JPEG
         const dataUrl = await IMAGE_EXPORTERS[format](node, IMAGE_OPTIONS);
         triggerDownload(dataUrl, buildFilename(title, format));
+        onDownload({ chart: title, format, file: await (await fetch(dataUrl)).blob() });
       }
     } finally {
       setIsDownloading(false);
