@@ -77,6 +77,13 @@ const isTabularFormat = (
 const buildFilename = (title: string, extension: string) =>
   `${title} - ${format(new Date(), "d MMM yyyy, h.mmaaa")}.${extension}`;
 
+// What was downloaded, including the file itself.
+export type ChartDownload = {
+  chart: string;
+  format: ExportFormat;
+  file: Blob;
+};
+
 type ChartDownloadButtonProps = {
   targetRef: React.RefObject<HTMLElement | null>;
   title: string;
@@ -90,8 +97,11 @@ type ChartDownloadButtonProps = {
   // without listing them in `formats`.
   csvData?: CsvData;
   // Called after each download. Logs it to the activity log by default.
-  onDownload?: (title: string, format: ExportFormat) => void;
+  onDownload?: (download: ChartDownload) => void;
 };
+
+const logDownload = ({ file, ...details }: ChartDownload) =>
+  logActivity("download", { details, file });
 
 export const ChartDownloadButton = ({
   targetRef,
@@ -100,7 +110,7 @@ export const ChartDownloadButton = ({
   floating = true,
   formats,
   csvData,
-  onDownload = (chart, format) => logActivity("download", { chart, format }),
+  onDownload = logDownload,
 }: ChartDownloadButtonProps) => {
   const [isDownloading, setIsDownloading] = useState(false);
   const resolvedFormats =
@@ -123,7 +133,7 @@ export const ChartDownloadButton = ({
         const extension = format === "csv" ? "csv" : "xlsx";
         triggerDownload(url, buildFilename(title, extension));
         URL.revokeObjectURL(url);
-        onDownload(title, format);
+        onDownload({ chart: title, format, file: blob });
       } finally {
         setIsDownloading(false);
       }
@@ -146,12 +156,13 @@ export const ChartDownloadButton = ({
         });
         pdf.addImage(dataUrl, "PNG", 0, 0, width, height);
         pdf.save(buildFilename(title, "pdf"));
+        onDownload({ chart: title, format, file: pdf.output("blob") });
       } else {
         // format PNG or JPEG
         const dataUrl = await IMAGE_EXPORTERS[format](node, IMAGE_OPTIONS);
         triggerDownload(dataUrl, buildFilename(title, format));
+        onDownload({ chart: title, format, file: await (await fetch(dataUrl)).blob() });
       }
-      onDownload(title, format);
     } finally {
       setIsDownloading(false);
     }

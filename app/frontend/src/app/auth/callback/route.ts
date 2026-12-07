@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     }
     const { sessionToken, userId } = await createSessionFromTokens(tokens);
     await setSessionCookie(sessionToken);
-    await logActivity("sign_in", { roles: extractRoles(tokens.claims() ?? null) }, userId);
+    await logActivity("sign_in", { details: { roles: extractRoles(tokens.claims() ?? null) }, userId });
 
     return NextResponse.redirect(appUrl(transaction.returnTo));
   } catch (error) {

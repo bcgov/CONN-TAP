@@ -43,7 +43,7 @@ describe("sign-in callback", () => {
 
     await callback(new NextRequest("https://tap.test/auth/callback?code=c&state=s"));
 
-    expect(logActivity).toHaveBeenCalledWith("sign_in", { roles: ["to_admin"] }, "7");
+    expect(logActivity).toHaveBeenCalledWith("sign_in", { details: { roles: ["to_admin"] }, userId: "7" });
   });
 
   it("logs nothing when the user has no TAP role", async () => {
