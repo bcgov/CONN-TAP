@@ -25,7 +25,8 @@ WITH bge_map AS (
 sub_bge_map AS (
 
     SELECT DISTINCT reference_data.match_key(sbam.raw_name) AS sub_bge,
-           b.code                     AS expected_bge
+           b.code                     AS expected_bge,
+           sb.code                    AS mapped_sub_bge
     FROM seeds.sub_bge_alias_map AS sbam
     JOIN reference_data.sub_bge  AS sb ON sb.code  = sbam.sub_bge_alias
     JOIN reference_data.bge      AS b  ON b.id     = sb.bge_id
@@ -64,9 +65,11 @@ final_mapping AS (
         b.*,
 
         sm.expected_bge,
+        sm.mapped_sub_bge,
 
- -- Final corrected BGE after SUB-BGE logic
-        COALESCE(sm.expected_bge, b.bge_original) AS bge_actual
+ -- Final corrected BGE and normalized/mapped SUB-BGE used by comparisons
+        COALESCE(sm.expected_bge, b.bge_original) AS bge_actual,
+        COALESCE(sm.mapped_sub_bge, b.sub_bge_norm) AS sub_bge_actual
 
     FROM bge_mapped b
 

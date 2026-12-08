@@ -10,7 +10,9 @@
 -- the post-tax total is `totalamount`, duplicates use a full-row hash, and there is an extra
 -- PRODUCTLINE check (DATA / VOICE / N/A).
 
-CREATE OR REPLACE VIEW raw_data.v_rogers_data_voice_validated AS
+DROP VIEW IF EXISTS raw_data.v_rogers_data_voice_validated CASCADE;
+
+CREATE VIEW raw_data.v_rogers_data_voice_validated AS
 WITH bge_map AS (
 
     SELECT DISTINCT reference_data.match_key(bam.raw_name) AS raw_bge,
@@ -21,11 +23,16 @@ WITH bge_map AS (
 
 sub_bge_map AS (
 
-    SELECT DISTINCT reference_data.match_key(sbam.raw_name) AS sub_bge,
-           b.code                     AS expected_bge
+    SELECT DISTINCT
+           reference_data.match_key(sbam.raw_name) AS sub_bge,
+           b.code AS expected_bge,
+           sb.code AS mapped_sub_bge
+
     FROM seeds.sub_bge_alias_map AS sbam
-    JOIN reference_data.sub_bge  AS sb ON sb.code  = sbam.sub_bge_alias
-    JOIN reference_data.bge      AS b  ON b.id     = sb.bge_id
+    JOIN reference_data.sub_bge AS sb
+        ON sb.code = sbam.sub_bge_alias
+    JOIN reference_data.bge AS b
+        ON b.id = sb.bge_id
 
 ),
 
@@ -63,10 +70,17 @@ final_mapping AS (
 
     SELECT
         b.*,
+
         sm.expected_bge,
-        COALESCE(sm.expected_bge, b.bge_original) AS bge_actual
+        sm.mapped_sub_bge,
+
+        COALESCE(sm.expected_bge, b.bge_original) AS bge_actual,
+        COALESCE(sm.mapped_sub_bge, b.sub_bge_norm) AS sub_bge_actual
+
     FROM bge_mapped b
-    LEFT JOIN sub_bge_map sm ON reference_data.match_key(b.sub_bge) = sm.sub_bge
+
+    LEFT JOIN sub_bge_map sm
+        ON reference_data.match_key(b.sub_bge) = sm.sub_bge
 
 ),
 
