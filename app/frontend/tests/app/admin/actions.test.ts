@@ -7,7 +7,7 @@ vi.mock("@/lib/server/user-organizations", () => ({ setOrganization: vi.fn() }))
 import { revalidatePath } from "next/cache";
 import { getCurrentSession } from "@/lib/server/auth";
 import { setOrganization } from "@/lib/server/user-organizations";
-import { setOrganizationAction } from "@/app/admin/actions";
+import { setOrganizationAction } from "@/app/(dashboard)/admin/actions";
 
 function signInAs(roles: string[]) {
   vi.mocked(getCurrentSession).mockResolvedValue({ subject: "admin-oid", roles } as never);
