@@ -1,4 +1,5 @@
 detail_description,exclusion_reason
+ab 9-1-1 provincial tax,provincial 9-1-1 tax (Alberta)
 bc pst,provincial sales tax
 b.c. pst adjustment,provincial sales tax
 bus. services gst,goods and services tax
@@ -7,12 +8,16 @@ cps gst adjustment 362037,goods and services tax
 cps pst british columbia 7%,provincial sales tax
 fp gst credit,goods and services tax
 fp pst credit,provincial sales tax
+goods & services tax adj,goods and services tax
 gst,goods and services tax
 gst adj,goods and services tax
 gst adjustment,goods and services tax
 gst/hst,goods and services tax / harmonized sales tax
 gst/hst adjustment,goods and services tax / harmonized sales tax
 gst tax adjustment,goods and services tax
+late payment charge,late payment charge
+late pymnt chrg on overdue amount%,late payment charge
+nb 9-1-1 provincial tax,provincial 9-1-1 tax (New Brunswick)
 pq pst,provincial sales tax (Quebec)
 pst,provincial sales tax
 pst adjustment,provincial sales tax
@@ -20,3 +25,4 @@ pst-bc,provincial sales tax (BC)
 pst-bc adj,provincial sales tax (BC)
 pst-mb,provincial sales tax (Manitoba)
 pst-qc,provincial sales tax (Quebec)
+tsma sla credits,SLA credits

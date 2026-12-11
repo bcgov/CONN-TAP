@@ -19,9 +19,11 @@ seeds:
 
   - name: telus_service_id_mapping_list
     description: >
-      TELUS bill plan names and the pricebook service ID each one stands for
-      (GoBC V&D ULNA 5GB -> XPULNA5GB). The bill shows these plans by name only.
-      description_pattern is a LIKE pattern ('%' = anything); case and punctuation are ignored.
+      TELUS bill descriptions and the pricebook service ID each one stands for
+      (GoBC V&D ULNA 5GB -> XPULNA5GB, PRI INWARD NUMBER -> NG010). The bill shows these
+      services by name only. description_pattern is a LIKE pattern ('%' = anything);
+      without '%' the whole description must match. Case, punctuation and the bill's
+      trailing '*' are ignored.
     columns:
       - name: description_pattern
         tests:

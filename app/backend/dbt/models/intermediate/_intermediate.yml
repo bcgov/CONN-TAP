@@ -6,6 +6,14 @@ models:
 
   - name: int_telus_ngta_spend
     description: Telus NGTA spend after applying section/detail/category exclusion rules.
+    columns:
+      - name: contract_type
+        description: >
+          'non_ngta' when the line is on the analysts' Non-NGTA list
+          (seeds/telus_non_ngta_details.csv), otherwise 'ngta'.
+        tests:
+          - accepted_values:
+              values: ['ngta', 'non_ngta']
 
   - name: int_service_spend_line_items
     description: >
