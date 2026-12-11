@@ -133,3 +133,97 @@ SELECT
 FROM joined
 ORDER BY entity_key;
 $$;
+-- =====================================================================
+-- Telus month-over-month Sub-BGE spend comparison
+-- ---------------------------------------------------------------------
+-- One row per BGE (sheet_name) and Sub-BGE (account_description).
+-- The comparison uses total billed amount from raw_data.raw_telus_spend.
+-- A FULL OUTER JOIN keeps Sub-BGEs that are new or removed this month.
+-- =====================================================================
+CREATE OR REPLACE FUNCTION raw_data.fn_telus_sub_bge_spend_comparison(
+  p_year  integer,
+  p_month integer
+)
+RETURNS TABLE (
+  provider                    text,
+  bge                         text,
+  sub_bge                     text,
+  report_month                date,
+  previous_month              date,
+  total_current               numeric,
+  total_previous              numeric,
+  total_difference            numeric,
+  percent_change              numeric,
+  total_diff_over_50_percent  text
+)
+LANGUAGE sql
+STABLE
+AS $$
+WITH target AS (
+  SELECT
+    make_date(p_year, p_month, 1) AS cur_month,
+    (make_date(p_year, p_month, 1) - interval '1 month')::date AS prev_month
+),
+monthly AS (
+  SELECT
+    NULLIF(BTRIM(sheet_name), '') AS bge,
+    COALESCE(
+      NULLIF(BTRIM(account_description), ''),
+      '(Blank Account Description)'
+    ) AS sub_bge,
+    date_trunc(
+      'month',
+      CAST(month AS timestamp)
+    )::date AS month_start,
+    SUM(COALESCE(amount, 0))::numeric AS total_spend
+  FROM raw_data.raw_telus_spend
+  WHERE month ~ '^\d{4}-\d{2}-\d{2}'
+    AND NULLIF(BTRIM(sheet_name), '') IS NOT NULL
+  GROUP BY 1,2,3
+),
+cur AS (
+  SELECT bge, sub_bge, total_spend
+  FROM monthly m, target t
+  WHERE m.month_start = t.cur_month
+),
+prev AS (
+  SELECT bge, sub_bge, total_spend
+  FROM monthly m, target t
+  WHERE m.month_start = t.prev_month
+),
+joined AS (
+  SELECT
+    COALESCE(c.bge, p.bge) AS bge,
+    COALESCE(c.sub_bge, p.sub_bge) AS sub_bge,
+    t.cur_month AS report_month,
+    t.prev_month AS previous_month,
+    COALESCE(c.total_spend, 0)::numeric AS total_current,
+    COALESCE(p.total_spend, 0)::numeric AS total_previous
+  FROM cur c
+  FULL OUTER JOIN prev p
+    ON c.bge = p.bge
+   AND c.sub_bge = p.sub_bge
+  CROSS JOIN target t
+)
+SELECT
+  'telus'::text AS provider,
+  bge,
+  sub_bge,
+  report_month,
+  previous_month,
+  total_current,
+  total_previous,
+  (total_current - total_previous)::numeric AS total_difference,
+  CASE
+    WHEN total_previous = 0 AND total_current = 0 THEN 0::numeric
+    WHEN total_previous = 0 THEN NULL::numeric
+    ELSE ROUND(((total_current - total_previous) / ABS(total_previous)) * 100, 2)
+  END AS percent_change,
+  CASE
+    WHEN ABS(total_current - total_previous) > 0.5 * ABS(total_current)
+      THEN 'y'
+    ELSE 'n'
+  END AS total_diff_over_50_percent
+FROM joined
+ORDER BY bge, sub_bge;
+$$;

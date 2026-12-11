@@ -157,6 +157,13 @@ VALIDATIONS = [
      "Month-over-month spend by entity across categories, with a >50% difference flag "
      "(comparison report rather than a strict pass/fail check).",
      spend_check("SELECT * FROM raw_data.fn_telus_spend_comparison(%s, %s)")),
+    ("Sub-BGE Spend Comp",
+     "Month-over-month total spend by BGE and Account Description (Sub-BGE), "
+     "including new/removed Sub-BGEs and a >50% difference flag.",
+     spend_check(
+       "SELECT * FROM raw_data.fn_telus_sub_bge_spend_comparison(%s, %s)"
+    )),
+
     ("Cost Validation",
      "Matched TELUS spend whose billed amount differs from the pricebook monthly_fee by "
      ">= 1 cent. Requires --month and the loaded pricebook tables.",

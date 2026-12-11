@@ -241,10 +241,25 @@ def main() -> int:
             print(f"  - Spend Comparison: {len(df)} row(s)")
             results.append((
                 "Spend Comparison",
-                "Month-over-month voice/data spend by BGE per category (data/voice/other/"
-                "total): current, previous, difference, and a >50% change flag.",
+                "Month-over-month voice/data spend by BGE per category "
+                "(data/voice/other/total): current, previous, difference, "
+                "and a >50% change flag.",
                 df,
             ))
+
+            sub_bge_df = run_query(
+                conn,
+                "SELECT * FROM raw_data.fn_rogers_sub_bge_spend_comparison(%s, %s)",
+                (month.year, month.month),
+            )
+
+            print(f"  - SUB-BGE Spend Comparison: {len(sub_bge_df)} row(s)")
+
+            results.append((
+                "SUB-BGE Spend Comp",
+                "Month-over-month voice/data spend by SUB-BGE.",
+                sub_bge_df,
+           ))
         else:
             print("  - Spend Comparison: SKIPPED (needs --month)")
 

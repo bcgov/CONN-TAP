@@ -240,27 +240,59 @@ def main() -> int:
             print(f"  - {tab}: {len(df)} row(s)")
             results.append((tab, description, df))
 
-        # Month-over-month spend comparison (Rogers-wide: cellular + voice/data). It needs a
-        # target month and (year, month) args, so it's only included when --month is given.
+                # Month-over-month spend comparisons (BGE and SUB-BGE).
+        # Included only when --month is supplied.
         if month is not None:
+
             # --month is the statement (invoice) month, but the function buckets cellular rows
             # by service month (invoice month - 1, same as stg_rogers_spend), so pass the month
             # before. 'cellular' scopes the shared Rogers function to the cellular feed only.
             service_month = month.replace(day=1) - dt.timedelta(days=1)
-            df = run_query(
+
+            # ---------------------------------------------------------
+            # BGE Spend Comparison
+            # ---------------------------------------------------------
+            bge_df = run_query(
                 conn,
                 "SELECT * FROM raw_data.fn_rogers_spend_comparison(%s, %s, %s)",
                 (service_month.year, service_month.month, "cellular"),
             )
-            print(f"  - Spend Comparison: {len(df)} row(s)")
+
+            print(f"  - Spend Comparison: {len(bge_df)} row(s)")
+
             results.append((
                 "Spend Comparison",
                 "Month-over-month cellular spend by BGE per category "
-                "(hardware/plans/total): current, previous, difference, and a >50% change flag.",
-                df,
+                "(hardware/plans/total): current, previous, difference, "
+                "and a >50% change flag.",
+                bge_df,
             ))
+
+            # ---------------------------------------------------------
+            # SUB-BGE Spend Comparison
+            # ---------------------------------------------------------
+            sub_bge_df = run_query(
+                conn,
+                "SELECT * FROM raw_data.fn_rogers_sub_bge_spend_comparison(%s, %s)",
+                (service_month.year, service_month.month),
+            )
+
+            print(
+                f"  - SUB-BGE Spend Comparison: "
+                f"{len(sub_bge_df)} row(s)"
+            )
+
+            results.append((
+                "SUB-BGE Spend Comp",
+                "Month-over-month cellular spend by SUB-BGE per category "
+                "(hardware/plans/total): current, previous, difference, "
+                "and a >50% change flag.",
+                sub_bge_df,
+            ))
+
         else:
             print("  - Spend Comparison: SKIPPED (needs --month)")
+            print("  - SUB-BGE Spend Comparison: SKIPPED (needs --month)")
 
     write_workbook(output, results)
     _style_report(output)

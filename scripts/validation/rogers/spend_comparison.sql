@@ -21,6 +21,7 @@
 -- =====================================================================
 -- Needs the dbt views to exist and be current (dbt run --select staging intermediate).
 DROP FUNCTION IF EXISTS raw_data.fn_rogers_spend_comparison(integer, integer);
+DROP FUNCTION IF EXISTS raw_data.fn_rogers_spend_comparison(integer, integer, text);
 
 CREATE OR REPLACE FUNCTION raw_data.fn_rogers_spend_comparison(
   p_year   integer,
@@ -147,6 +148,128 @@ SELECT
 
   tt_cur, tt_prev, (tt_cur - tt_prev) AS total_difference,
   CASE WHEN ABS(tt_cur - tt_prev) > 0.5 * ABS(tt_cur) THEN 'y' ELSE 'n' END
+FROM joined
+ORDER BY entity_key;
+$$;
+
+-- =====================================================================
+-- Rogers cellular month-over-month spend comparison by SUB-BGE
+-- ---------------------------------------------------------------------
+-- Requires raw_data.v_rogers_cellular_validated from
+-- 00_view_validated_modified.sql. The output has the same columns as the
+-- BGE function, so the report writer can create a second worksheet using:
+--   SELECT * FROM raw_data.fn_rogers_sub_bge_spend_comparison(2026, 11);
+--
+-- The Rogers cellular file contains hardware and plan spend. Therefore
+-- data/voice/other are returned as zero for this SUB-BGE comparison.
+-- Cellular plans are the pre-tax billed amount less hardware spend.
+-- =====================================================================
+DROP FUNCTION IF EXISTS raw_data.fn_rogers_sub_bge_spend_comparison(integer, integer);
+
+CREATE OR REPLACE FUNCTION raw_data.fn_rogers_sub_bge_spend_comparison(
+  p_year  integer,
+  p_month integer
+)
+RETURNS TABLE (
+  provider text,
+  bge text,
+  entity_key text,
+  report_month date,
+  previous_month date,
+  cellular_hardware_current numeric,
+  cellular_hardware_previous numeric,
+  cellular_hardware_difference numeric,
+  cellular_hardware_diff_over_50_percent text,
+  cellular_plans_current numeric,
+  cellular_plans_previous numeric,
+  cellular_plans_difference numeric,
+  cellular_plans_diff_over_50_percent text,
+  data_current numeric,
+  data_previous numeric,
+  data_difference numeric,
+  data_diff_over_50_percent text,
+  voice_current numeric,
+  voice_previous numeric,
+  voice_difference numeric,
+  voice_diff_over_50_percent text,
+  other_current numeric,
+  other_previous numeric,
+  other_difference numeric,
+  other_diff_over_50_percent text,
+  total_current numeric,
+  total_previous numeric,
+  total_difference numeric,
+  total_diff_over_50_percent text
+)
+LANGUAGE sql
+STABLE
+AS $$
+WITH target AS (
+  SELECT
+    make_date(p_year, p_month, 1) AS cur_month,
+    (make_date(p_year, p_month, 1) - interval '1 month')::date AS prev_month
+),
+monthly AS (
+  SELECT
+    NULLIF(trim(v.bge_actual), '') AS bge,
+    NULLIF(trim(v.sub_bge_actual), '') AS entity_key,
+    date_trunc('month', v.invoice_date)::date AS month_start,
+
+    SUM(COALESCE(v.hardware, 0))::numeric AS cellular_hardware,
+    SUM(COALESCE(v.billed_amount_pre_tax, 0) - COALESCE(v.hardware, 0))::numeric AS cellular_plans
+  FROM raw_data.v_rogers_cellular_validated v
+  CROSS JOIN target t
+  WHERE date_trunc('month', v.invoice_date)::date IN (t.cur_month, t.prev_month)
+    AND NULLIF(trim(v.sub_bge_actual), '') IS NOT NULL
+  GROUP BY 1, 2, 3
+),
+cur AS (
+  SELECT m.* FROM monthly m, target t WHERE m.month_start = t.cur_month
+),
+prev AS (
+  SELECT m.* FROM monthly m, target t WHERE m.month_start = t.prev_month
+),
+joined AS (
+  SELECT
+    COALESCE(c.bge, p.bge) AS bge,
+    COALESCE(c.entity_key, p.entity_key) AS entity_key,
+    t.cur_month AS report_month,
+    t.prev_month AS previous_month,
+    COALESCE(c.cellular_hardware, 0) AS ch_cur,
+    COALESCE(p.cellular_hardware, 0) AS ch_prev,
+    COALESCE(c.cellular_plans, 0) AS cp_cur,
+    COALESCE(p.cellular_plans, 0) AS cp_prev
+  FROM cur c
+  FULL OUTER JOIN prev p
+  ON c.bge = p.bge
+  AND c.entity_key = p.entity_key
+
+  CROSS JOIN target t
+)
+SELECT
+  'rogers'::text,
+  bge,
+  entity_key,
+  report_month,
+  previous_month,
+  ch_cur,
+  ch_prev,
+  ch_cur - ch_prev,
+  CASE WHEN ABS(ch_cur - ch_prev) > 0.5 * ABS(ch_cur) THEN 'y' ELSE 'n' END,
+  cp_cur,
+  cp_prev,
+  cp_cur - cp_prev,
+  CASE WHEN ABS(cp_cur - cp_prev) > 0.5 * ABS(cp_cur) THEN 'y' ELSE 'n' END,
+  0::numeric, 0::numeric, 0::numeric, 'n'::text,
+  0::numeric, 0::numeric, 0::numeric, 'n'::text,
+  0::numeric, 0::numeric, 0::numeric, 'n'::text,
+  ch_cur + cp_cur,
+  ch_prev + cp_prev,
+  (ch_cur + cp_cur) - (ch_prev + cp_prev),
+  CASE
+    WHEN ABS((ch_cur + cp_cur) - (ch_prev + cp_prev)) > 0.5 * ABS(ch_cur + cp_cur)
+    THEN 'y' ELSE 'n'
+  END
 FROM joined
 ORDER BY entity_key;
 $$;
