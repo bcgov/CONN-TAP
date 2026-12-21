@@ -1,2 +1,2 @@
-statement_section,exclusion_reason
-balance forward,carry-forward balance not a charge
+statement_section,exclusion_reason,line_type
+balance forward,carry-forward balance not a charge,balance_forward

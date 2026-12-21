@@ -1,28 +1,28 @@
-detail_description,exclusion_reason
-ab 9-1-1 provincial tax,provincial 9-1-1 tax (Alberta)
-bc pst,provincial sales tax
-b.c. pst adjustment,provincial sales tax
-bus. services gst,goods and services tax
-cps gst 100652692,goods and services tax
-cps gst adjustment 362037,goods and services tax
-cps pst british columbia 7%,provincial sales tax
-fp gst credit,goods and services tax
-fp pst credit,provincial sales tax
-goods & services tax adj,goods and services tax
-gst,goods and services tax
-gst adj,goods and services tax
-gst adjustment,goods and services tax
-gst/hst,goods and services tax / harmonized sales tax
-gst/hst adjustment,goods and services tax / harmonized sales tax
-gst tax adjustment,goods and services tax
-late payment charge,late payment charge
-late pymnt chrg on overdue amount%,late payment charge
-nb 9-1-1 provincial tax,provincial 9-1-1 tax (New Brunswick)
-pq pst,provincial sales tax (Quebec)
-pst,provincial sales tax
-pst adjustment,provincial sales tax
-pst-bc,provincial sales tax (BC)
-pst-bc adj,provincial sales tax (BC)
-pst-mb,provincial sales tax (Manitoba)
-pst-qc,provincial sales tax (Quebec)
-tsma sla credits,SLA credits
+detail_description,exclusion_reason,line_type
+bc pst,provincial sales tax,tax
+b.c. pst adjustment,provincial sales tax,tax
+bus. services gst,goods and services tax,tax
+cps gst 100652692,goods and services tax,tax
+cps gst adjustment 362037,goods and services tax,tax
+cps pst british columbia 7%,provincial sales tax,tax
+fp gst credit,goods and services tax,tax
+fp pst credit,provincial sales tax,tax
+gst,goods and services tax,tax
+gst adj,goods and services tax,tax
+gst adjustment,goods and services tax,tax
+gst/hst,goods and services tax / harmonized sales tax,tax
+gst/hst adjustment,goods and services tax / harmonized sales tax,tax
+gst tax adjustment,goods and services tax,tax
+pq pst,provincial sales tax (Quebec),tax
+pst,provincial sales tax,tax
+pst adjustment,provincial sales tax,tax
+pst-bc,provincial sales tax (BC),tax
+pst-bc adj,provincial sales tax (BC),tax
+pst-mb,provincial sales tax (Manitoba),tax
+pst-qc,provincial sales tax (Quebec),tax
+AB 9-1-1 Provincial Tax%,provincial 9-1-1 tax (Alberta),tax
+NB 9-1-1 Provincial Tax%,provincial 9-1-1 tax (New Brunswick),tax
+Goods & Services Tax Adj,goods and services tax,tax
+TSMA SLA CREDITS*,SLA credits,sla_credit
+Late Payment Charge,Late Payment Charge,late_payment
+LATE PYMNT CHRG ON OVERDUE AMOUNT%,Late Payment Charge,late_payment

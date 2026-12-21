@@ -3,7 +3,7 @@ version: 2
 seeds:
   - name: telus_tls_charge_descriptions
     description: >
-      TELUS bill charge descriptions that belong to Time Limited Services (the analysts'
+      TELUS bill charge descriptions that belong to Time Limited Services (the
       LTO list), with the sub-category each one falls under.
     columns:
       - name: charge_description

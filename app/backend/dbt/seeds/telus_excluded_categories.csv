@@ -1,5 +1,5 @@
-statement_category,exclusion_reason
-payment,payment row not a charge
-payments,payment row not a charge
-amount due from last bill,carry-forward balance not a charge
-taxes,tax category row
+statement_category,exclusion_reason,line_type
+payment,payment row not a charge,payment
+payments,payment row not a charge,payment
+amount due from last bill,carry-forward balance not a charge,balance_forward
+taxes,tax category row,tax

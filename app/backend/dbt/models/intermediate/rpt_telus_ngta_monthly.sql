@@ -21,9 +21,10 @@ select
     coalesce(sum(t.spend_amount) filter (where t.lookup_code = 'time_limited_services'), 0) as tls_spend,
     coalesce(sum(t.spend_amount) filter (where t.lookup_code = 'professional_services'), 0) as professional_services_spend,
     coalesce(sum(t.spend_amount) filter (where t.lookup_code = 'ancillary_hardware'), 0)    as ancillary_hardware_spend,
-    -- Unknown, or any other category, is the report's Unknown row
+    -- Unknown, any other category, or no category (Non-NGTA lines) is the report's Unknown row
     coalesce(sum(t.spend_amount) filter (
-        where t.lookup_code not in (
+        where t.lookup_code is null
+            or t.lookup_code not in (
             'cellular_hardware', 'cellular', 'data', 'voice',
             'time_limited_services', 'professional_services', 'ancillary_hardware'
         )

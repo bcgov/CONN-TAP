@@ -4,16 +4,44 @@ models:
   - name: int_rogers_ngta_spend
     description: Rogers NGTA spend normalized to the shared line-item shape.
 
-  - name: int_telus_ngta_spend
-    description: Telus NGTA spend after applying section/detail/category exclusion rules.
+  - name: int_telus_ngta_line_types
+    description: >
+      Every TELUS line that carries money ($0 lines left out), with its line type from the
+      exclusion lists and the description lists (seeds/telus_*_details.csv), before it is
+      categorised.
     columns:
+      - name: line_type
+        description: >
+          Excluded from spend: balance_forward, payment, tax, late_payment, sla_credit (the
+          line_type column of seeds/telus_excluded_*.csv). Kept: unknown, hardware, usage,
+          one_time_charge, or charge (everything else).
+        tests:
+          - accepted_values:
+              values: ['balance_forward', 'payment', 'tax', 'late_payment', 'sla_credit',
+                       'unknown', 'hardware', 'usage', 'one_time_charge', 'charge']
+      - name: is_excluded
+        description: True for lines that are not spend (on one of the exclusion lists).
       - name: contract_type
         description: >
-          'non_ngta' when the line is on the analysts' Non-NGTA list
+          'non_ngta' when the line is on the Non-NGTA list
           (seeds/telus_non_ngta_details.csv), otherwise 'ngta'.
         tests:
           - accepted_values:
               values: ['ngta', 'non_ngta']
+
+  - name: int_telus_ngta_spend
+    description: >
+      TELUS NGTA spend lines (the lines in int_telus_ngta_line_types that are not excluded),
+      each with its category.
+    columns:
+      - name: category_rule
+        description: >
+          Which step decided the line's category, in order: non_ngta_list (Non-NGTA lines,
+          kept as unknown for now and not counted towards any service tower), tls_pricebook, lto_list,
+          pricebook_service_id, pricebook_name, hardware (source_id 164 or the hardware list),
+          usage_list / one_time_charge_list (the source rule's category, with the list's
+          sub-category), unknown_list, or no_match (counted as unknown). The source rule for
+          all other lines is switched off for now.
 
   - name: int_service_spend_line_items
     description: >

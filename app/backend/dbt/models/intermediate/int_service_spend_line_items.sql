@@ -1,11 +1,22 @@
 {{ config(materialized='view') }}
 
+-- line_type and category_rule (what kind of line it is, and which rule decided its
+-- category) are only worked out for TELUS NGTA so far; the other sources leave them empty.
+-- contract_type is the contract the spend is under: ngta, non_ngta (TELUS lines on the
+-- Non-NGTA list, which have no service category) or tsma.
+
 -- Rogers
 with rogers as (
-    select *, null::text as sub_category_code from {{ ref('int_rogers_ngta_spend') }}
+    select
+        *,
+        null::text as sub_category_code,
+        null::text as line_type,
+        null::text as category_rule,
+        'ngta'::text as contract_type
+    from {{ ref('int_rogers_ngta_spend') }}
 ),
 
--- Telus (all except column sheet_name)
+-- Telus (the columns shared with the other sources)
 telus_ngta as (
     select
         vendor,
@@ -17,7 +28,10 @@ telus_ngta as (
         sub_organization_name,
         lookup_code,
         spend_amount,
-        sub_category_code
+        sub_category_code,
+        line_type,
+        category_rule,
+        contract_type
     from {{ ref('int_telus_ngta_spend') }}
 ),
 
@@ -33,7 +47,10 @@ tsma as (
         sub_organization_name,
         coalesce(tsma_service_tower, source_service_family) as lookup_code,
         spend_amount,
-        null::text as sub_category_code
+        null::text as sub_category_code,
+        null::text as line_type,
+        null::text as category_rule,
+        'tsma'::text as contract_type
     from {{ ref('stg_tsma_spend') }}
 ),
 
@@ -49,7 +66,10 @@ tsma_other as (
         sub_organization_name,
         source_service_family as lookup_code,
         spend_amount,
-        null::text as sub_category_code
+        null::text as sub_category_code,
+        null::text as line_type,
+        null::text as category_rule,
+        'tsma'::text as contract_type
     from {{ ref('stg_tsma_other_spend') }}
 ),
 
@@ -77,7 +97,10 @@ unioned_ecc_fixed as (
         case when organization_name = 'ECC' then 'Education and Child Care' else sub_organization_name end as sub_organization_name,
         lookup_code,
         spend_amount,
-        sub_category_code
+        sub_category_code,
+        line_type,
+        category_rule,
+        contract_type
     from unioned
 )
 
@@ -96,6 +119,9 @@ select
     coalesce(sc.service_category_id, cat.id) as service_category_id,
     ssc.id      as service_sub_category_id,
     u.lookup_code,
+    u.line_type,
+    u.category_rule,
+    u.contract_type,
     sb.id       as sub_bge_id,
     u.spend_amount
 from unioned_ecc_fixed u

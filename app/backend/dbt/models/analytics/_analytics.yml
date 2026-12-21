@@ -109,11 +109,20 @@ models:
               to: source('reference_data', 'sub_bge')
               field: id
       - name: service_category_id
+        description: Empty for Non-NGTA spend (contract_type = 'non_ngta').
         tests:
-          - not_null
+          - not_null:
+              config:
+                where: "contract_type <> 'non_ngta'"
           - relationships:
               to: source('reference_data', 'service_category')
               field: id
+      - name: contract_type
+        description: "ngta, non_ngta (no service category) or tsma; see fct_service_spend."
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['ngta', 'non_ngta', 'tsma']
       - name: period_key
         description: Month grain (first day of month). The period the dashboard filters on.
         tests: [not_null]

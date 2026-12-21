@@ -11,7 +11,15 @@ with normalized as (
         lower({{ clean_text('t.source') }}) as source_service_family,
         lower({{ clean_text('t.statement_category') }}) as statement_category,
         lower({{ clean_text('t.statement_section') }}) as statement_section,
-        lower({{ clean_text('t.detail_description') }}) as source_service_description,
+        -- The date part TELUS adds to plan names is dropped, so these lines match the same
+        -- lists and pricebooks as the plan itself:
+        --   'tsma 5gb shared add-on (nov 25 to dec 09)' -> 'tsma 5gb shared add-on'
+        --   'tsma 1gb shared add-on (exp. jun 10 2025)' -> 'tsma 1gb shared add-on'
+        regexp_replace(
+            lower({{ clean_text('t.detail_description') }}),
+            '\s*\((exp\. [^)]*|[a-z]{3} \d{2} to [a-z]{3} \d{2})\)$',
+            ''
+        ) as source_service_description,
         case
             when nullif(trim(t.source_id::text), '') ~ '^-?[0-9]+(\.[0-9]+)?$'
                 then (trim(t.source_id::text)::numeric)::bigint::text

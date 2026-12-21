@@ -39,8 +39,11 @@ models:
               to: source('reference_data', 'sub_bge')
               field: id
       - name: service_category_id
+        description: Empty for Non-NGTA lines (contract_type = 'non_ngta'), which don't count towards any service category.
         tests:
-          - not_null   # fails if lookup_code isn't in reference_data.service_code
+          - not_null:   # fails if lookup_code isn't in reference_data.service_code
+              config:
+                where: "contract_type <> 'non_ngta'"
           - relationships:
               to: source('reference_data', 'service_category')
               field: id
@@ -53,6 +56,22 @@ models:
           - relationships:
               to: source('reference_data', 'service_sub_category')
               field: id
+      - name: line_type
+        description: >
+          What kind of line it is (charge, hardware, usage, one_time_charge, unknown), from
+          int_telus_ngta_line_types. TELUS NGTA only for now; empty for the other sources.
+      - name: category_rule
+        description: >
+          Which rule decided the line's category (eg: tls_pricebook, lto_list, source_id_rule),
+          from int_telus_ngta_spend. TELUS NGTA only for now; empty for the other sources.
+      - name: contract_type
+        description: >
+          The contract the spend is under: ngta (Rogers and TELUS NGTA), non_ngta (TELUS lines
+          on the Non-NGTA list; no service category) or tsma (TSMA, TSMA Lite, TSMA Other).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['ngta', 'non_ngta', 'tsma']
 
   - name: dim_period
     description: Conformed period dimension at month grain (BC Gov fiscal calendar).

@@ -1,61 +1,26 @@
 {{ config(materialized='view') }}
 
--- Applies Telus NGTA-specific exclusion rules so int_service_spend_line_items stays vendor-agnostic,
--- then gives each line a category: TLS first, then the other TELUS pricebooks,
--- then, when nothing matched, hardware and then the old source rule.
+-- Gives each TELUS spend line a category, so int_service_spend_line_items stays vendor-agnostic:
+--   0. Non-NGTA lines are not counted towards any service tower: no category. They are
+--      reported under their contract type (contract_type = 'non_ngta') instead.
+--   1. the pricebooks and the LTO list
+--   2. hardware
+--   3. the usage and one-time charge lists: the category from the source rule
+--      (Wireless -> Cellular, then the source_id's category), the sub-category from the list
+--   4. anything left is unknown (the unknown list, and lines nothing matched)
+--
+-- FALLBACK OFF (temporary): the old source rule is used only for lines on the usage and
+-- one-time charge lists. For every other line it is switched off, so lines that no pricebook
+-- or list matches are unknown. The switched-off lines are marked "FALLBACK OFF" below.
 
-with source as (
-    select * from {{ ref('stg_telus_ngta_spend') }}
+-- TELUS lines with their line type (int_telus_ngta_line_types). Excluded lines
+-- (balance forward, payments, taxes, ...) are not spend and are left out here.
+with spend_lines as (
+    select * from {{ ref('int_telus_ngta_line_types') }}
+    where not is_excluded
 ),
 
--- ============================================================
--- Exclusion lists
--- ============================================================
-
-telus_excluded_categories as (
-    select statement_category from {{ ref('telus_excluded_categories') }}
-),
-
-telus_excluded_details as (
-    select {{ text_key('detail_description') }} as detail_key from {{ ref('telus_excluded_details') }}
-),
-
--- Materialized so the patterns are cleaned once, not once per Telus row.
-telus_hardware_details as materialized (
-    select {{ text_key('detail_description') }} as detail_key from {{ ref('telus_hardware_details') }}
-),
-
-telus_excluded_sections as (
-    select statement_section from {{ ref('telus_excluded_sections') }}
-),
-
--- Descriptions that are kept but always counted as unknown, whatever the pricebook
--- or source_id says (eg: OneTime Credit).
-telus_unknown_details as (
-    select {{ text_key('detail_description') }} as detail_key from {{ ref('telus_unknown_details') }}
-),
-
--- Analysts' Non-NGTA list: charges that are not part of the NGTA contract (eg: 5G plans,
--- Yellow Pages ads). Entries are exact descriptions; '%' only where a number changes
--- from line to line (ADJUSTMENT CHARGE % DAYS USED, ORDER #%).
-telus_non_ngta_details as (
-    select {{ text_key('detail_description') }} as detail_key from {{ ref('telus_non_ngta_details') }}
-),
-
--- Analysts' usage list: when one of these lines matches nothing and falls back to the
--- source rule, it keeps the source category and gets the Usage sub-category.
--- Exact descriptions only.
-telus_usage_details as (
-    select {{ text_key('detail_description') }} as detail_key from {{ ref('telus_usage_details') }}
-),
-
--- Analysts' one-time charge list: same as the usage list, with the One Time Charge
--- sub-category. Exact descriptions only.
-telus_one_time_charge_details as (
-    select {{ text_key('detail_description') }} as detail_key from {{ ref('telus_one_time_charge_details') }}
-),
-
--- TELUS's own service codes and their category, for the old rule (step 4).
+-- TELUS's own service codes and their category, for the source rule (step 3).
 -- Filtered by provider because Rogers shares the 'ngta' source_system.
 source_id_categories as (
     select sc.code, cat.code as service_category_code
@@ -108,7 +73,7 @@ plan_names as (
     from {{ ref('telus_service_id_mapping_list') }}
 ),
 
--- Analysts' list of TLS charge descriptions/LTO list, this will be provided when there are more entries to include.
+-- TLS charge descriptions (the LTO list) and their TLS sub-category. More entries are added as TELUS provides them.
 -- Matched exactly, both sides cleaned the same way (punctuation and the bill's trailing '*' ignored).
 -- distinct: some entries differ only by punctuation ('..., 1ST QTR MILE' and '... 1ST QTR MILE')
 -- and become the same once cleaned; without it those bill lines would be counted twice.
@@ -121,68 +86,7 @@ lto_list as (
 ),
 
 -- ============================================================
--- 1. Exclusions: the lines that are kept
--- ============================================================
-
--- Descriptions on the exclusion list, checked once per distinct description (not per line).
--- telus_excluded_details entries are LIKE patterns ('%' = anything, e.g. the amount
--- at the end of a late payment charge).
-excluded_descriptions as (
-    select distinct descriptions.description
-    from (select distinct source_service_description as description from source) descriptions
-    join telus_excluded_details excluded on {{ text_key('descriptions.description') }} like excluded.detail_key
-),
-
-filtered as (
-    select
-        *,
-        -- Cleaned once per row for the hardware check below
-        {{ text_key('source_service_description') }} as description_key
-    from source
-    where
-        month_start is not null
-
-        -- Drop excluded sections (eg: carry-forward balance)
-        and coalesce(statement_section, '') not in (
-            select statement_section from telus_excluded_sections
-        )
-
-        -- Drop tax, late payment charges and other explicitly excluded line items
-        and (
-            source_service_description is null
-            or source_service_description not in (select description from excluded_descriptions)
-        )
-
-        -- Category exclusions apply even to hardware descriptions and source_id 164.
-        and coalesce(statement_category, '') not in (
-            select statement_category from telus_excluded_categories
-        )
-),
-
--- ============================================================
--- 2. Hardware (used only when no pricebook matched, before the old rule)
---    a. source_id 164                         -> cellular hardware
---    b. hardware description on a Wireless line -> cellular hardware
---    c. hardware description on any other line  -> ancillary hardware
--- ============================================================
-
--- Descriptions on the hardware list, checked once per distinct description (not per line).
--- telus_hardware_details entries are LIKE patterns ('%' = variable suffix).
-hardware_descriptions as (
-    select distinct descriptions.description
-    from (select distinct source_service_description as description from filtered) descriptions
-    join telus_hardware_details h on {{ text_key('descriptions.description') }} like h.detail_key
-),
-
--- Descriptions on the Non-NGTA list, checked once per distinct description (not per line).
-non_ngta_descriptions as (
-    select distinct descriptions.description
-    from (select distinct source_service_description as description from filtered) descriptions
-    join telus_non_ngta_details non_ngta on {{ text_key('descriptions.description') }} like non_ngta.detail_key
-),
-
--- ============================================================
--- 3. The line's pricebook service ID: the first of these found in the pricebook
+-- 1. The line's pricebook service ID: the first of these found in the pricebook
 --    a. a code written in the description; when there are several, the longest
 --    b. the plan name, from the plan name list (GoBC V&D ULNA 5GB -> XPULNA5GB)
 --    c. the whole cleaned description (TLS IDs are names)
@@ -192,7 +96,7 @@ code_matches as (
     select distinct on (codes.service_ids)
         codes.service_ids,
         pricebook.service_id
-    from (select distinct service_ids from filtered) codes
+    from (select distinct service_ids from spend_lines) codes
     cross join unnest(codes.service_ids) as code
     join pricebook_ids pricebook on pricebook.service_id = code
     order by codes.service_ids, length(code) desc, code
@@ -203,7 +107,7 @@ plan_name_matches as (
     select distinct on (descriptions.description)
         descriptions.description,
         plan_name.service_id
-    from (select distinct source_service_description as description from filtered) descriptions
+    from (select distinct source_service_description as description from spend_lines) descriptions
     join plan_names plan_name on {{ text_key('descriptions.description') }} like plan_name.pattern
     order by descriptions.description, length(plan_name.pattern) desc, plan_name.pattern
 ),
@@ -211,15 +115,16 @@ plan_name_matches as (
 spend_with_service_id as (
     select
         spend.*,
+        -- Hardware lines (source_id 164 or on the hardware list), used in step 2 only when
+        -- no pricebook matched: source_id 164 or a Wireless line is cellular hardware,
+        -- any other line is ancillary hardware.
         case
-            when spend.source_service_id = '164' then 'cellular_hardware'
-            when hardware.description is not null and spend.source_service_family = 'wireless' then 'cellular_hardware'
-            when hardware.description is not null then 'ancillary_hardware'
+            when spend.line_type = 'hardware' and spend.source_service_id = '164' then 'cellular_hardware'
+            when spend.line_type = 'hardware' and spend.source_service_family = 'wireless' then 'cellular_hardware'
+            when spend.line_type = 'hardware' then 'ancillary_hardware'
         end as hardware_category_code,
         coalesce(code_match.service_id, plan_match.service_id, description_match.service_id) as pricebook_service_id
-    from filtered spend
-    left join hardware_descriptions hardware
-        on hardware.description = spend.source_service_description
+    from spend_lines spend
     left join code_matches code_match
         on code_match.service_ids = spend.service_ids
     left join plan_name_matches plan_name_match
@@ -231,71 +136,94 @@ spend_with_service_id as (
 ),
 
 -- ============================================================
--- 4. The line's category. Descriptions on the unknown list are always unknown.
---    Then TLS: the TLS pricebook, then the LTO list.
---    Then the other pricebooks: by service ID, then by rate plan / service / description.
---    No pricebook match: hardware (step 2), then the old rule (Wireless -> Cellular,
---    then the source_id's category). Old-rule lines on the usage or one-time charge
---    list get the Usage or One Time Charge sub-category of that category.
+-- 2. The line's category, first match wins:
+--    0. Non-NGTA lines: no category, whatever else matches
+--    a. TLS: the TLS pricebook, then the LTO list
+--    b. the other pricebooks: by service ID, then by rate plan / service / description
+--    c. hardware
+--    d. usage and one-time charge lists: the source rule's category (Wireless -> Cellular,
+--       then the source_id's category) with the list's Usage or One Time Charge sub-category
+--    e. the unknown list, and anything left: unknown
 -- ============================================================
 
 categorised_spend as (
     select
         spend.*,
         case
-            when unknown_detail.detail_key is not null then 'unknown'
+            -- Non-NGTA lines don't count towards any service tower
+            when spend.contract_type = 'non_ngta' then null
+
             when pricebook.service_category_code = 'time_limited_services' then pricebook.service_category_code
             when lto.service_category_code is not null then lto.service_category_code
             when pricebook.service_category_code is not null then pricebook.service_category_code
             when pricebook_name.service_category_code is not null then pricebook_name.service_category_code
 
-            -- No pricebook match: hardware, then the old rule
             when spend.hardware_category_code is not null then spend.hardware_category_code
-            when spend.source_service_family = 'wireless' then 'cellular'
-            when old_rule.service_category_code is not null then old_rule.service_category_code
+
+            -- Usage and one-time charge lists: the source rule's category
+            when spend.line_type in ('usage', 'one_time_charge') and spend.source_service_family = 'wireless' then 'cellular'
+            when spend.line_type in ('usage', 'one_time_charge') and source_rule.service_category_code is not null
+                then source_rule.service_category_code
+
+            -- FALLBACK OFF: the source rule for every other line
+            -- when spend.source_service_family = 'wireless' then 'cellular'
+            -- when source_rule.service_category_code is not null then source_rule.service_category_code
             -- === TEMPORARY (TODO remove): PHSA Other -> Data, until TELUS confirms the classification ===
-            when spend.organization_name = 'PHSA' then 'data'
+            -- when spend.organization_name = 'PHSA' then 'data'
+
+            -- The unknown list, and anything left
             else 'unknown'
         end as lookup_code,
-        -- Same steps as lookup_code above. TLS lines get their TLS sub-category; lines that
-        -- fall back to the old rule get Usage or One Time Charge when they are on that list.
+        -- Same steps as lookup_code above. TLS lines get their TLS sub-category; lines on the
+        -- usage or one-time charge list get the Usage or One Time Charge sub-category of the
+        -- source rule's category.
         case
-            when unknown_detail.detail_key is not null then null
+            when spend.contract_type = 'non_ngta' then null
             when pricebook.service_category_code = 'time_limited_services' then pricebook.sub_category_code
             when lto.service_category_code is not null then lto.sub_category_code
             when pricebook.service_category_code is not null then null
             when pricebook_name.service_category_code is not null then null
             when spend.hardware_category_code is not null then null
 
-            -- Old rule: usage list
-            when usage_detail.detail_key is not null then
+            when spend.line_type = 'usage' then
                 case
                     when spend.source_service_family = 'wireless' then 'cellular_usage'
-                    when old_rule.service_category_code = 'voice' then 'voice_usage'
-                    when old_rule.service_category_code = 'data' then 'data_usage'
-                    when old_rule.service_category_code = 'cellular' then 'cellular_usage'
+                    when source_rule.service_category_code = 'voice' then 'voice_usage'
+                    when source_rule.service_category_code = 'data' then 'data_usage'
+                    when source_rule.service_category_code = 'cellular' then 'cellular_usage'
                 end
 
-            -- Old rule: one-time charge list
-            when one_time_charge_detail.detail_key is not null then
+            when spend.line_type = 'one_time_charge' then
                 case
                     when spend.source_service_family = 'wireless' then 'cellular_one_time_charge'
-                    when old_rule.service_category_code = 'voice' then 'voice_one_time_charge'
-                    when old_rule.service_category_code = 'data' then 'data_one_time_charge'
-                    when old_rule.service_category_code = 'cellular' then 'cellular_one_time_charge'
+                    when source_rule.service_category_code = 'voice' then 'voice_one_time_charge'
+                    when source_rule.service_category_code = 'data' then 'data_one_time_charge'
+                    when source_rule.service_category_code = 'cellular' then 'cellular_one_time_charge'
                 end
         end as sub_category_code,
-        -- Lines on the analysts' Non-NGTA list. Not used further down yet.
-        case when non_ngta.description is not null then 'non_ngta' else 'ngta' end as contract_type
+        -- Which of the steps in lookup_code above decided the category, for reporting.
+        case
+            when spend.contract_type = 'non_ngta' then 'non_ngta_list'
+            when pricebook.service_category_code = 'time_limited_services' then 'tls_pricebook'
+            when lto.service_category_code is not null then 'lto_list'
+            when pricebook.service_category_code is not null then 'pricebook_service_id'
+            when pricebook_name.service_category_code is not null then 'pricebook_name'
+            -- source_id 164 or on the hardware list
+            when spend.hardware_category_code is not null then 'hardware'
+            when spend.line_type = 'usage'
+                and (spend.source_service_family = 'wireless' or source_rule.service_category_code is not null)
+                then 'usage_list'
+            when spend.line_type = 'one_time_charge'
+                and (spend.source_service_family = 'wireless' or source_rule.service_category_code is not null)
+                then 'one_time_charge_list'
+            when spend.line_type = 'unknown' then 'unknown_list'
+            else 'no_match'
+        end as category_rule
     from spend_with_service_id spend
-    left join telus_unknown_details unknown_detail on unknown_detail.detail_key = spend.description_key
-    left join telus_usage_details usage_detail on usage_detail.detail_key = spend.description_key
-    left join telus_one_time_charge_details one_time_charge_detail on one_time_charge_detail.detail_key = spend.description_key
-    left join non_ngta_descriptions non_ngta on non_ngta.description = spend.source_service_description
     left join pricebook_ids pricebook on pricebook.service_id = spend.pricebook_service_id
     left join lto_list lto on lto.charge_description = spend.cleaned_description
     left join pricebook_names pricebook_name on pricebook_name.name = spend.cleaned_description
-    left join source_id_categories old_rule on old_rule.code = spend.source_service_id
+    left join source_id_categories source_rule on source_rule.code = spend.source_service_id
 )
 
 select
@@ -309,6 +237,8 @@ select
     sub_organization_name,
     lookup_code,
     sub_category_code,
+    line_type,
+    category_rule,
     contract_type,
     spend_amount
 from categorised_spend
